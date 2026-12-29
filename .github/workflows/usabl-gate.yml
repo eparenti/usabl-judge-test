@@ -5,8 +5,8 @@ run-name: usabl-gate ${{ github.event_name }} pr ${{ github.event.pull_request.n
 
 on:
   pull_request:
-    branches: [main]
-    # Retargeting onto main must re-run trusted-ref policy checks.
+    branches: ["main"]
+    # Retargeting onto the default branch must re-run trusted-ref policy checks.
     types: [opened, synchronize, reopened, edited]
   pull_request_review:
     # Use the event payload so a review still knows the base branch and head SHA.
@@ -30,6 +30,7 @@ jobs:
     # digest-checked archive. It runs no pull request code. The engine repository is public, so
     # this job needs no token and a pull request from a fork runs the gate like any other.
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON((startsWith(vars.USABL_ENGINE_TIMEOUT_MINUTES, '1') || startsWith(vars.USABL_ENGINE_TIMEOUT_MINUTES, '2') || startsWith(vars.USABL_ENGINE_TIMEOUT_MINUTES, '3') || startsWith(vars.USABL_ENGINE_TIMEOUT_MINUTES, '4') || startsWith(vars.USABL_ENGINE_TIMEOUT_MINUTES, '5') || startsWith(vars.USABL_ENGINE_TIMEOUT_MINUTES, '6') || startsWith(vars.USABL_ENGINE_TIMEOUT_MINUTES, '7') || startsWith(vars.USABL_ENGINE_TIMEOUT_MINUTES, '8') || startsWith(vars.USABL_ENGINE_TIMEOUT_MINUTES, '9')) && vars.USABL_ENGINE_TIMEOUT_MINUTES > 0 && vars.USABL_ENGINE_TIMEOUT_MINUTES <= 360 && !contains(vars.USABL_ENGINE_TIMEOUT_MINUTES, '.') && !contains(vars.USABL_ENGINE_TIMEOUT_MINUTES, 'e') && vars.USABL_ENGINE_TIMEOUT_MINUTES || '15') }}
     permissions:
       contents: read
     outputs:
@@ -41,7 +42,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: usabl-dev/usabl
-          ref: 5a94bacc4708dd3bb605f2150c50dcb145eb6a29
+          ref: 565d37b005e06e7febc40b59593c71b62d808618
           path: usabl-engine
           persist-credentials: false
 
@@ -93,6 +94,7 @@ jobs:
     if: github.event_name == 'pull_request'
     needs: usabl-engine
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON((startsWith(vars.USABL_BUILD_TIMEOUT_MINUTES, '1') || startsWith(vars.USABL_BUILD_TIMEOUT_MINUTES, '2') || startsWith(vars.USABL_BUILD_TIMEOUT_MINUTES, '3') || startsWith(vars.USABL_BUILD_TIMEOUT_MINUTES, '4') || startsWith(vars.USABL_BUILD_TIMEOUT_MINUTES, '5') || startsWith(vars.USABL_BUILD_TIMEOUT_MINUTES, '6') || startsWith(vars.USABL_BUILD_TIMEOUT_MINUTES, '7') || startsWith(vars.USABL_BUILD_TIMEOUT_MINUTES, '8') || startsWith(vars.USABL_BUILD_TIMEOUT_MINUTES, '9')) && vars.USABL_BUILD_TIMEOUT_MINUTES > 0 && vars.USABL_BUILD_TIMEOUT_MINUTES <= 360 && !contains(vars.USABL_BUILD_TIMEOUT_MINUTES, '.') && !contains(vars.USABL_BUILD_TIMEOUT_MINUTES, 'e') && vars.USABL_BUILD_TIMEOUT_MINUTES || '30') }}
     permissions:
       contents: read
     outputs:
@@ -133,10 +135,17 @@ jobs:
             exit 1
           fi
           printf '%s  %s\n' "${ENGINE_DIGEST}" "${DOWNLOAD_DIR}/usabl-engine.tgz" | sha256sum -c -
-          # For now the lockfile pins usabl as file:../usabl, and Actions has no sibling folder.
-          # Later: npm ci installs usabl from the registry. Drop this step.
-          mkdir "${GITHUB_WORKSPACE}/../usabl"
-          tar --extract --gzip --no-same-owner --file "${DOWNLOAD_DIR}/usabl-engine.tgz" --directory "${GITHUB_WORKSPACE}/../usabl"
+          # This places the engine in ../usabl for an app whose lockfile installs usabl from file:../usabl.
+          # An app that does not use that path never reads the folder, so for that app this step does
+          # not change what npm ci installs or what the build makes.
+          # When this repository is itself named usabl, ../usabl is this checkout, so the step
+          # unpacks nothing and leaves the checkout as it is.
+          if [ "$(realpath -m "${GITHUB_WORKSPACE}/../usabl")" = "$(realpath -m "${GITHUB_WORKSPACE}")" ]; then
+            echo "usabl: ../usabl is this checkout, because this repository is named usabl. The engine is not unpacked there, so the checkout is left as it is. If your app installs usabl from file:../usabl, it cannot build here, because ../usabl holds this checkout and not the engine. Rename the repository to fix that. An app that does not install usabl from that path needs no change."
+          else
+            mkdir -p "${GITHUB_WORKSPACE}/../usabl"
+            tar --extract --gzip --no-same-owner --file "${DOWNLOAD_DIR}/usabl-engine.tgz" --directory "${GITHUB_WORKSPACE}/../usabl"
+          fi
 
       - name: Install app dependencies
         run: npm ci --ignore-scripts
@@ -184,6 +193,7 @@ jobs:
       ((github.event_name == 'pull_request' && needs.build-app.result == 'success') ||
       (github.event_name == 'pull_request_review' && needs.build-app.result == 'skipped'))
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON((startsWith(vars.USABL_SCAN_TIMEOUT_MINUTES, '1') || startsWith(vars.USABL_SCAN_TIMEOUT_MINUTES, '2') || startsWith(vars.USABL_SCAN_TIMEOUT_MINUTES, '3') || startsWith(vars.USABL_SCAN_TIMEOUT_MINUTES, '4') || startsWith(vars.USABL_SCAN_TIMEOUT_MINUTES, '5') || startsWith(vars.USABL_SCAN_TIMEOUT_MINUTES, '6') || startsWith(vars.USABL_SCAN_TIMEOUT_MINUTES, '7') || startsWith(vars.USABL_SCAN_TIMEOUT_MINUTES, '8') || startsWith(vars.USABL_SCAN_TIMEOUT_MINUTES, '9')) && vars.USABL_SCAN_TIMEOUT_MINUTES > 0 && vars.USABL_SCAN_TIMEOUT_MINUTES <= 360 && !contains(vars.USABL_SCAN_TIMEOUT_MINUTES, '.') && !contains(vars.USABL_SCAN_TIMEOUT_MINUTES, 'e') && vars.USABL_SCAN_TIMEOUT_MINUTES || '60') }}
     permissions:
       contents: read
       # Only the review path uses this: it finds this head's pull_request run and downloads its build.
@@ -351,7 +361,7 @@ jobs:
               for await (const chunk of Readable.fromWeb(response.body)) {
                 total += chunk.length;
                 if (total > s.maxBytes) refuse('the artifact zip is over the limit of ' + s.maxBytes + ' bytes');
-                await out.write(chunk);
+                await out.writeFile(chunk);
               }
             } finally {
               await out.close();
@@ -756,7 +766,9 @@ jobs:
             exit 1
           fi
           if ! git cat-file -e "${BASE_SHA}^{commit}" 2> /dev/null; then
-            git fetch --no-tags --depth=1 origin "${BASE_SHA}"
+            # No depth: a fetch with a depth would make this full clone shallow, and the check
+            # would then stop at a coverage gap that no change to the workflow can clear.
+            git fetch --no-tags origin "${BASE_SHA}"
           fi
 
       - name: Allow the Chromium sandbox
@@ -825,6 +837,7 @@ jobs:
           # Result that fails validation gets no digest, so no other job will read it.
           verdict=fail
           digest=
+          enforce_exit=
           # The engine check runs in a subshell, so a mismatch leaves the verdict at fail and still
           # publishes it.
           if (
@@ -861,6 +874,7 @@ jobs:
             code=0
             # Keep || code=$? on the same line, because a next-line $? becomes 0 under set -e.
             node "${RUNNER_TEMP}/usabl-engine/dist/cli.js" enforce accessibility < usabl-judge/usabl-result.json || code=$?
+            enforce_exit="${code}"
             if [ "${code}" = "0" ]; then
               verdict=pass
             fi
@@ -868,8 +882,13 @@ jobs:
             echo "the judge produced no valid Result; reporting the accessibility verdict as fail"
           fi
           echo "accessibility verdict: ${verdict}"
-          echo "verdict=${verdict}" >> "$GITHUB_OUTPUT"
-          echo "result_digest=${digest}" >> "$GITHUB_OUTPUT"
+          {
+            # The exit code of enforce accessibility, empty when there was no valid Result. It only
+            # picks the line the Enforce accessibility step prints; it decides nothing.
+            echo "enforce_exit=${enforce_exit}"
+            echo "verdict=${verdict}"
+            echo "result_digest=${digest}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Upload Result JSON
         # Uploaded before enforcement, so the comment can explain a failed scan.
@@ -885,10 +904,19 @@ jobs:
         if: always()
         env:
           VERDICT: ${{ steps.verdict.outputs.verdict }}
+          ENFORCE_EXIT: ${{ steps.verdict.outputs.enforce_exit }}
         run: |
           # Never exit 2 here. Guarded-file approval lives on usabl-policy.
+          # Only a regression (enforce exit 1) has accessibility barriers, so only its line names them.
           if [ "${VERDICT}" != "pass" ]; then
-            echo "accessibility verdict is ${VERDICT:-missing}; see the usabl comment for the barriers"
+            case "${VERDICT}:${ENFORCE_EXIT}" in
+              fail:1) echo "accessibility verdict is fail; see the usabl comment for the accessibility barriers" ;;
+              fail:3) echo "accessibility verdict is fail; usabl could not check or decide all of this change; see the usabl comment for what is left" ;;
+              fail:) echo "accessibility verdict is fail; the judge produced no valid Result, so there is no usabl comment; see the log of the step that resolves the verdict" ;;
+              fail:*) echo "accessibility verdict is fail; the usabl run reached no accessibility verdict; see the usabl comment for why" ;;
+              :*) echo "accessibility verdict is missing; the judge did not publish one, so there is no usabl comment; see the usabl-scan log" ;;
+              *) echo "accessibility verdict is not one the judge writes; see the usabl-scan log" ;;
+            esac
             exit 1
           fi
 
@@ -902,6 +930,7 @@ jobs:
       always() && github.event_name == 'pull_request' &&
       needs.usabl-engine.result == 'success' && needs.usabl-scan.outputs.result_digest != ''
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON((startsWith(vars.USABL_COMMENT_TIMEOUT_MINUTES, '1') || startsWith(vars.USABL_COMMENT_TIMEOUT_MINUTES, '2') || startsWith(vars.USABL_COMMENT_TIMEOUT_MINUTES, '3') || startsWith(vars.USABL_COMMENT_TIMEOUT_MINUTES, '4') || startsWith(vars.USABL_COMMENT_TIMEOUT_MINUTES, '5') || startsWith(vars.USABL_COMMENT_TIMEOUT_MINUTES, '6') || startsWith(vars.USABL_COMMENT_TIMEOUT_MINUTES, '7') || startsWith(vars.USABL_COMMENT_TIMEOUT_MINUTES, '8') || startsWith(vars.USABL_COMMENT_TIMEOUT_MINUTES, '9')) && vars.USABL_COMMENT_TIMEOUT_MINUTES > 0 && vars.USABL_COMMENT_TIMEOUT_MINUTES <= 360 && !contains(vars.USABL_COMMENT_TIMEOUT_MINUTES, '.') && !contains(vars.USABL_COMMENT_TIMEOUT_MINUTES, 'e') && vars.USABL_COMMENT_TIMEOUT_MINUTES || '5') }}
     permissions:
       contents: read
       # Only the artifact fetch uses this: it lists this run's artifacts and downloads the Result.
@@ -1062,7 +1091,7 @@ jobs:
               for await (const chunk of Readable.fromWeb(response.body)) {
                 total += chunk.length;
                 if (total > s.maxBytes) refuse('the artifact zip is over the limit of ' + s.maxBytes + ' bytes');
-                await out.write(chunk);
+                await out.writeFile(chunk);
               }
             } finally {
               await out.close();
@@ -1339,7 +1368,12 @@ jobs:
               issue_number,
               per_page: 100,
             });
-            const existing = comments.find((comment) => comment.user?.type === 'Bot' && comment.body?.includes(marker));
+            // A comment GitHub Actions wrote that starts with the marker. Another app, or another
+            // workflow in this repository, can post a comment that quotes the marker further down.
+            const existing = comments.find(
+              (comment) =>
+                comment.user?.type === 'Bot' && comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker),
+            );
             if (existing) {
               await github.rest.issues.updateComment({
                 owner,
@@ -1366,6 +1400,7 @@ jobs:
     needs: [usabl-engine, usabl-scan]
     if: always() && needs.usabl-engine.result == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON((startsWith(vars.USABL_POLICY_TIMEOUT_MINUTES, '1') || startsWith(vars.USABL_POLICY_TIMEOUT_MINUTES, '2') || startsWith(vars.USABL_POLICY_TIMEOUT_MINUTES, '3') || startsWith(vars.USABL_POLICY_TIMEOUT_MINUTES, '4') || startsWith(vars.USABL_POLICY_TIMEOUT_MINUTES, '5') || startsWith(vars.USABL_POLICY_TIMEOUT_MINUTES, '6') || startsWith(vars.USABL_POLICY_TIMEOUT_MINUTES, '7') || startsWith(vars.USABL_POLICY_TIMEOUT_MINUTES, '8') || startsWith(vars.USABL_POLICY_TIMEOUT_MINUTES, '9')) && vars.USABL_POLICY_TIMEOUT_MINUTES > 0 && vars.USABL_POLICY_TIMEOUT_MINUTES <= 360 && !contains(vars.USABL_POLICY_TIMEOUT_MINUTES, '.') && !contains(vars.USABL_POLICY_TIMEOUT_MINUTES, 'e') && vars.USABL_POLICY_TIMEOUT_MINUTES || '10') }}
     permissions:
       contents: read
       # Only the artifact fetch uses this: it lists this run's artifacts and downloads the Result.
@@ -1540,7 +1575,7 @@ jobs:
               for await (const chunk of Readable.fromWeb(response.body)) {
                 total += chunk.length;
                 if (total > s.maxBytes) refuse('the artifact zip is over the limit of ' + s.maxBytes + ' bytes');
-                await out.write(chunk);
+                await out.writeFile(chunk);
               }
             } finally {
               await out.close();
@@ -1803,6 +1838,7 @@ jobs:
     needs: [usabl-engine, build-app, usabl-scan, gate-comment, usabl-policy]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON((startsWith(vars.USABL_REQUIRED_TIMEOUT_MINUTES, '1') || startsWith(vars.USABL_REQUIRED_TIMEOUT_MINUTES, '2') || startsWith(vars.USABL_REQUIRED_TIMEOUT_MINUTES, '3') || startsWith(vars.USABL_REQUIRED_TIMEOUT_MINUTES, '4') || startsWith(vars.USABL_REQUIRED_TIMEOUT_MINUTES, '5') || startsWith(vars.USABL_REQUIRED_TIMEOUT_MINUTES, '6') || startsWith(vars.USABL_REQUIRED_TIMEOUT_MINUTES, '7') || startsWith(vars.USABL_REQUIRED_TIMEOUT_MINUTES, '8') || startsWith(vars.USABL_REQUIRED_TIMEOUT_MINUTES, '9')) && vars.USABL_REQUIRED_TIMEOUT_MINUTES > 0 && vars.USABL_REQUIRED_TIMEOUT_MINUTES <= 360 && !contains(vars.USABL_REQUIRED_TIMEOUT_MINUTES, '.') && !contains(vars.USABL_REQUIRED_TIMEOUT_MINUTES, 'e') && vars.USABL_REQUIRED_TIMEOUT_MINUTES || '5') }}
     permissions:
       contents: read
     steps:
